@@ -9,7 +9,7 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 | Branch | Use Case | Status |
 |--------|----------|--------|
 | `feature/UC1-GamblingApp` | UC1 — Gambler Profile Management | ✅ Merged |
-| `feature/UC2-GamblingApp` | UC2 — Stake Management Operations | ⬜ Pending |
+| `feature/UC2-GamblingApp` | UC2 — Stake Management Operations | ✅ Merged |
 | `feature/UC3-GamblingApp` | UC3 — Betting Mechanism | ⬜ Pending |
 | `feature/UC4-GamblingApp` | UC4 — Game Session Management | ⬜ Pending |
 | `feature/UC5-GamblingApp` | UC5 — Win/Loss Calculation | ⬜ Pending |
@@ -18,49 +18,51 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 
 ---
 
-## UC1 — Gambler Profile Management
+## UC2 — Stake Management Operations
 
 ### Files Added
 ```
-config/
-├── __init__.py
-├── db_config.py          # Reads MySQL credentials from .env
-└── settings.py           # App-wide constants and defaults
-
-database/
-├── __init__.py
-├── connection.py         # MySQL connection helper (no ORM)
-└── schema_initializer.py # Creates DB + all 12 tables on startup
-
 models/
-├── __init__.py
-└── gambler_profile.py    # GamblerProfile, BettingPreferences, GamblerStatistics
+└── stake.py              # StakeTransaction, TransactionType, StakeBoundary,
+                          # StakeMonitor, StakeHistoryReport
 
 services/
-├── __init__.py
-└── gambler_profile_service.py  # create, update, retrieve, validate, reset
-
-strategies/__init__.py
-ui/__init__.py
-requirements.txt
-.env.example
-.gitignore
+└── stake_management_service.py  # initialize, track, calculate, monitor,
+                                 # validate, report, deposit
 ```
 
 ### Use Case Operations
-- **Create** — validate minimum stake and thresholds, persist to `GAMBLERS` + `BETTING_PREFERENCES`
-- **Update** — update personal info, preferences, and win/loss thresholds
-- **Retrieve** — return `GamblerStatistics` DTO with win rate, net profit, threshold status
-- **Validate** — check eligibility: active account, stake ≥ min, within thresholds
-- **Reset** — reset stake with proportional threshold scaling
+- **Initialize** — validate initial stake against boundaries, persist `INITIAL_STAKE` transaction
+- **Track** — real-time balance monitoring with peak/lowest/volatility via `StakeMonitor`
+- **Calculate** — process bet outcome (`BET_WIN` / `BET_LOSS`) and update stake
+- **Monitor** — fluctuation analysis: peak, low, volatility, net change
+- **Validate** — boundary check with 20%/80% warning thresholds via `StakeBoundary`
+- **Report** — generate `StakeHistoryReport` with transaction-type breakdown and net P/L
 
 ### Key Classes
 | Class | Location |
 |-------|----------|
-| `GamblerProfile` | `models/gambler_profile.py` |
-| `BettingPreferences` | `models/gambler_profile.py` |
-| `GamblerStatistics` | `models/gambler_profile.py` |
-| `GamblerProfileService` | `services/gambler_profile_service.py` |
+| `StakeTransaction` | `models/stake.py` |
+| `TransactionType` (enum) | `models/stake.py` |
+| `StakeBoundary` | `models/stake.py` |
+| `StakeMonitor` | `models/stake.py` |
+| `StakeHistoryReport` | `models/stake.py` |
+| `StakeManagementService` | `services/stake_management_service.py` |
+
+---
+
+## UC1 — Gambler Profile Management ✅
+
+### Files Added (in UC1 branch)
+```
+config/db_config.py · config/settings.py
+database/connection.py · database/schema_initializer.py
+models/gambler_profile.py
+services/gambler_profile_service.py
+requirements.txt · .env.example · .gitignore
+```
+
+### Operations: create · update · retrieve · validate · reset
 
 ---
 
@@ -77,29 +79,10 @@ pip install -r requirements.txt
 
 ### 3. Configure credentials
 ```bash
-cp .env.example .env   # then edit with your MySQL details
+cp .env.example .env   # then edit with your MySQL host/user/password
 ```
 
 ### 4. Run
 ```bash
 python main.py   # auto-creates DB + all tables, then launches CLI
 ```
-
----
-
-## Database Tables Created on Startup
-
-| # | Table | Purpose |
-|---|-------|---------|
-| 1 | `GAMBLERS` | Core gambler accounts |
-| 2 | `BETTING_PREFERENCES` | Per-gambler betting settings |
-| 3 | `SESSIONS` | Gaming session lifecycle |
-| 4 | `SESSION_PARAMETERS` | Session configuration snapshot |
-| 5 | `BETTING_STRATEGIES` | Strategy reference data (seeded) |
-| 6 | `ODDS_CONFIGURATIONS` | Odds types (seeded) |
-| 7 | `BETS` | Individual bet records |
-| 8 | `GAME_RECORDS` | Resolved game outcomes |
-| 9 | `PAUSE_RECORDS` | Session pause/resume audit |
-| 10 | `STAKE_TRANSACTIONS` | Full financial audit trail |
-| 11 | `RUNNING_TOTALS_SNAPSHOTS` | Per-game cumulative stats |
-| 12 | `VALIDATION_EVENTS` | Validation error log |
