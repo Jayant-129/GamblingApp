@@ -1,0 +1,541 @@
+"""
+Schema Initializer — runs on application startup.
+Creates the database (if not exists) and all 13 tables in dependency order.
+Seeds initial reference data (betting strategies, odds configurations).
+Uses mysql-connector-python — NO ORM.
+"""
+
+import mysql.connector
+from mysql.connector import Error
+from config.db_config import get_db_config, get_db_name
+from colorama import Fore, Style
+
+
+class SchemaInitializer:
+    """
+    Responsible for creating the gambling_app database and all tables
+    on application startup. Uses CREATE TABLE IF NOT EXISTS so it is
+    safe to run multiple times.
+    """
+
+    def __init__(self):
+        self._db_name = get_db_name()
+        self._config = get_db_config()
+
+    # ──────────────────────── public entry point ─────────────────────────
+
+    def initialize(self):
+        """
+        Main entry point — called from main.py on every startup.
+        1. Creates the database if it does not exist.
+        2. Creates all 13 tables in FK-dependency order.
+        3. Seeds reference data.
+        """
+        print(f"\n{Fore.CYAN}{'═' * 60}{Style.RESET_ALL}")
+        print(f"{Fore.CYAN}  ♠  DATABASE SCHEMA INITIALIZATION  ♠{Style.RESET_ALL}")
+        print(f"{Fore.CYAN}{'═' * 60}{Style.RESET_ALL}\n")
+
+        self._create_database()
+        self._create_all_tables()
+        self._seed_reference_data()
+
+        print(f"\n{Fore.GREEN}  ✔ Schema initialization complete!{Style.RESET_ALL}")
+        print(f"{Fore.CYAN}{'═' * 60}{Style.RESET_ALL}\n")
+
+    # ──────────────────────── database creation ──────────────────────────
+
+    def _create_database(self):
+        """Create the database if it does not exist."""
+        config = self._config.copy()
+        config.pop('database', None)
+
+        try:
+            conn = mysql.connector.connect(**config)
+            cursor = conn.cursor()
+            cursor.execute(
+                f"CREATE DATABASE IF NOT EXISTS `{self._db_name}` "
+                f"DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            )
+            conn.commit()
+            print(f"  {Fore.GREEN}✔{Style.RESET_ALL} Database '{self._db_name}' — ready")
+        except Error as e:
+            print(f"  {Fore.RED}✘{Style.RESET_ALL} Failed to create database: {e}")
+            raise
+        finally:
+            if cursor:
+                cursor.close()
+            if conn and conn.is_connected():
+                conn.close()
+
+    # ──────────────────────── table creation ─────────────────────────────
+
+    def _create_all_tables(self):
+        """Create all 13 tables in foreign-key dependency order."""
+        tables = self._get_table_definitions()
+
+        try:
+            conn = mysql.connector.connect(**self._config)
+            cursor = conn.cursor()
+
+            for table_name, ddl in tables:
+                try:
+                    cursor.execute(ddl)
+                    conn.commit()
+                    print(f"  {Fore.GREEN}✔{Style.RESET_ALL} Table '{table_name}' — ready")
+                except Error as e:
+                    print(f"  {Fore.RED}✘{Style.RESET_ALL} Table '{table_name}' — FAILED: {e}")
+                    raise
+
+        except Error as e:
+            print(f"  {Fore.RED}✘{Style.RESET_ALL} Table creation error: {e}")
+            raise
+        finally:
+            if cursor:
+                cursor.close()
+            if conn and conn.is_connected():
+                conn.close()
+
+    # ──────────────────────── seed data ──────────────────────────────────
+
+    def _seed_reference_data(self):
+        """Insert default betting strategies and odds configurations."""
+        try:
+            conn = mysql.connector.connect(**self._config)
+            cursor = conn.cursor()
+
+            # ── Betting Strategies ──
+            strategies = [
+                ('FIXED', 'Fixed Amount', 'FIXED', False),
+                ('PERCENTAGE', 'Percentage of Stake', 'PERCENTAGE', False),
+                ('MARTINGALE', 'Martingale', 'PROGRESSIVE', True),
+                ('REVERSE_MARTINGALE', 'Reverse Martingale', 'PROGRESSIVE', True),
+                ('FIBONACCI', 'Fibonacci', 'PROGRESSIVE', True),
+                ('DALEMBERT', "D'Alembert", 'PROGRESSIVE', True),
+            ]
+            for code, name, stype, is_prog in strategies:
+                cursor.execute(
+                    """
+                    INSERT IGNORE INTO BETTING_STRATEGIES
+                        (strategy_code, strategy_name, strategy_type, is_progressive)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (code, name, stype, is_prog)
+                )
+
+            # ── Odds Configurations ──
+            odds = [
+                ('FIXED', 2.0000, None, None, None, 0.0200, True),
+                ('PROBABILITY_BASED', None, None, None, 0.9500, 0.0500, False),
+                ('AMERICAN', None, -110, None, None, 0.0455, False),
+                ('DECIMAL', None, None, 1.9100, None, 0.0471, False),
+            ]
+            for otype, fm, ao, do, ppf, he, default in odds:
+                cursor.execute(
+                    """
+                    INSERT IGNORE INTO ODDS_CONFIGURATIONS
+                        (odds_type, fixed_multiplier, american_odds, decimal_odds,
+                         probability_payout_factor, house_edge, is_default)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (otype, fm, ao, do, ppf, he, default)
+                )
+
+            conn.commit()
+            print(f"  {Fore.GREEN}✔{Style.RESET_ALL} Reference data — seeded")
+
+        except Error as e:
+            print(f"  {Fore.YELLOW}⚠{Style.RESET_ALL} Seeding reference data: {e}")
+        finally:
+            if cursor:
+                cursor.close()
+            if conn and conn.is_connected():
+                conn.close()
+
+    # ──────────────────────── DDL definitions ────────────────────────────
+
+    def _get_table_definitions(self) -> list:
+        """
+        Returns a list of (table_name, CREATE TABLE DDL) tuples
+        in foreign-key dependency order.
+        Uses the EXACT schema provided by the user.
+        """
+
+        gamblers = (
+            "GAMBLERS",
+            """
+            CREATE TABLE IF NOT EXISTS GAMBLERS (
+                gambler_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                username VARCHAR(100) NOT NULL UNIQUE,
+                full_name VARCHAR(150) NOT NULL,
+                email VARCHAR(150) NOT NULL UNIQUE,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                initial_stake DECIMAL(18, 2) NOT NULL,
+                current_stake DECIMAL(18, 2) NOT NULL,
+                win_threshold DECIMAL(18, 2) NOT NULL,
+                loss_threshold DECIMAL(18, 2) NOT NULL,
+                min_required_stake DECIMAL(18, 2) NOT NULL DEFAULT 0.00,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT chk_gamblers_initial_stake_positive CHECK (initial_stake > 0),
+                CONSTRAINT chk_gamblers_current_stake_non_negative CHECK (current_stake >= 0),
+                CONSTRAINT chk_gamblers_threshold_order CHECK (win_threshold > loss_threshold)
+            )
+            """
+        )
+
+        betting_preferences = (
+            "BETTING_PREFERENCES",
+            """
+            CREATE TABLE IF NOT EXISTS BETTING_PREFERENCES (
+                preference_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                gambler_id BIGINT NOT NULL UNIQUE,
+                min_bet DECIMAL(18, 2) NOT NULL,
+                max_bet DECIMAL(18, 2) NOT NULL,
+                preferred_game_type VARCHAR(100) NOT NULL,
+                auto_play_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                auto_play_max_games INT NOT NULL DEFAULT 0,
+                session_loss_limit DECIMAL(18, 2),
+                session_win_target DECIMAL(18, 2),
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT fk_betting_preferences_gambler
+                    FOREIGN KEY (gambler_id)
+                    REFERENCES GAMBLERS(gambler_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT chk_betting_preferences_min_bet_positive CHECK (min_bet > 0),
+                CONSTRAINT chk_betting_preferences_max_bet_gte_min_bet CHECK (max_bet >= min_bet)
+            )
+            """
+        )
+
+        sessions = (
+            "SESSIONS",
+            """
+            CREATE TABLE IF NOT EXISTS SESSIONS (
+                session_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                gambler_id BIGINT NOT NULL,
+                status ENUM(
+                    'INITIALIZED',
+                    'ACTIVE',
+                    'PAUSED',
+                    'ENDED_WIN',
+                    'ENDED_LOSS',
+                    'ENDED_MANUAL',
+                    'ENDED_TIMEOUT'
+                ) NOT NULL DEFAULT 'INITIALIZED',
+                end_reason ENUM(
+                    'UPPER_LIMIT_REACHED',
+                    'LOWER_LIMIT_REACHED',
+                    'MANUAL_STOP',
+                    'TIMEOUT',
+                    'NOT_ENDED'
+                ) NULL,
+                starting_stake DECIMAL(18, 2) NOT NULL,
+                ending_stake DECIMAL(18, 2) NULL,
+                peak_stake DECIMAL(18, 2) NOT NULL,
+                lowest_stake DECIMAL(18, 2) NOT NULL,
+                lower_limit DECIMAL(18, 2) NOT NULL,
+                upper_limit DECIMAL(18, 2) NOT NULL,
+                max_games INT NOT NULL,
+                games_played INT NOT NULL DEFAULT 0,
+                total_pause_seconds INT NOT NULL DEFAULT 0,
+                started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ended_at DATETIME NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_sessions_gambler
+                    FOREIGN KEY (gambler_id)
+                    REFERENCES GAMBLERS(gambler_id)
+                    ON DELETE RESTRICT,
+                CONSTRAINT chk_sessions_limits_order CHECK (upper_limit > lower_limit),
+                CONSTRAINT chk_sessions_games_non_negative CHECK (games_played >= 0),
+                INDEX idx_sessions_gambler_status (gambler_id, status),
+                INDEX idx_sessions_started_at (started_at)
+            )
+            """
+        )
+
+        session_parameters = (
+            "SESSION_PARAMETERS",
+            """
+            CREATE TABLE IF NOT EXISTS SESSION_PARAMETERS (
+                parameter_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                session_id BIGINT NOT NULL UNIQUE,
+                lower_limit DECIMAL(18, 2) NOT NULL,
+                upper_limit DECIMAL(18, 2) NOT NULL,
+                min_bet DECIMAL(18, 2) NOT NULL,
+                max_bet DECIMAL(18, 2) NOT NULL,
+                default_win_probability DECIMAL(5, 4) NOT NULL,
+                max_session_minutes INT NOT NULL,
+                strict_mode BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_session_parameters_session
+                    FOREIGN KEY (session_id)
+                    REFERENCES SESSIONS(session_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT chk_session_parameters_limit_order CHECK (upper_limit > lower_limit),
+                CONSTRAINT chk_session_parameters_bet_order CHECK (max_bet >= min_bet),
+                CONSTRAINT chk_session_parameters_probability_range CHECK (
+                    default_win_probability >= 0 AND default_win_probability <= 1
+                )
+            )
+            """
+        )
+
+        betting_strategies = (
+            "BETTING_STRATEGIES",
+            """
+            CREATE TABLE IF NOT EXISTS BETTING_STRATEGIES (
+                strategy_id TINYINT AUTO_INCREMENT PRIMARY KEY,
+                strategy_code VARCHAR(50) NOT NULL UNIQUE,
+                strategy_name VARCHAR(100) NOT NULL,
+                strategy_type ENUM('FIXED', 'PERCENTAGE', 'PROGRESSIVE') NOT NULL,
+                is_progressive BOOLEAN NOT NULL DEFAULT FALSE,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_betting_strategies_active (is_active)
+            )
+            """
+        )
+
+        odds_configurations = (
+            "ODDS_CONFIGURATIONS",
+            """
+            CREATE TABLE IF NOT EXISTS ODDS_CONFIGURATIONS (
+                odds_config_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                odds_type ENUM('FIXED', 'PROBABILITY_BASED', 'AMERICAN', 'DECIMAL') NOT NULL UNIQUE,
+                fixed_multiplier DECIMAL(10, 4) NULL,
+                american_odds INT NULL,
+                decimal_odds DECIMAL(10, 4) NULL,
+                probability_payout_factor DECIMAL(10, 4) NULL,
+                house_edge DECIMAL(5, 4) NOT NULL DEFAULT 0.0000,
+                is_default BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT chk_odds_configurations_house_edge_range CHECK (
+                    house_edge >= 0 AND house_edge < 1
+                ),
+                INDEX idx_odds_configurations_default (is_default)
+            )
+            """
+        )
+
+        bets = (
+            "BETS",
+            """
+            CREATE TABLE IF NOT EXISTS BETS (
+                bet_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                session_id BIGINT NOT NULL,
+                gambler_id BIGINT NOT NULL,
+                strategy_id TINYINT NULL,
+                game_index INT NOT NULL,
+                bet_amount DECIMAL(18, 2) NOT NULL,
+                win_probability DECIMAL(5, 4) NOT NULL,
+                odds_type ENUM('FIXED', 'PROBABILITY_BASED', 'AMERICAN', 'DECIMAL') NOT NULL DEFAULT 'FIXED',
+                odds_value DECIMAL(10, 4) NOT NULL DEFAULT 1.0000,
+                potential_win DECIMAL(18, 2) NOT NULL,
+                stake_before DECIMAL(18, 2) NOT NULL,
+                stake_after DECIMAL(18, 2) NULL,
+                is_settled BOOLEAN NOT NULL DEFAULT FALSE,
+                placed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_bets_session
+                    FOREIGN KEY (session_id)
+                    REFERENCES SESSIONS(session_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT fk_bets_gambler
+                    FOREIGN KEY (gambler_id)
+                    REFERENCES GAMBLERS(gambler_id)
+                    ON DELETE RESTRICT,
+                CONSTRAINT fk_bets_strategy
+                    FOREIGN KEY (strategy_id)
+                    REFERENCES BETTING_STRATEGIES(strategy_id)
+                    ON DELETE SET NULL,
+                CONSTRAINT chk_bets_amount_positive CHECK (bet_amount > 0),
+                CONSTRAINT chk_bets_probability_range CHECK (win_probability >= 0 AND win_probability <= 1),
+                INDEX idx_bets_session_game (session_id, game_index),
+                INDEX idx_bets_gambler_placed (gambler_id, placed_at)
+            )
+            """
+        )
+
+        game_records = (
+            "GAME_RECORDS",
+            """
+            CREATE TABLE IF NOT EXISTS GAME_RECORDS (
+                game_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                session_id BIGINT NOT NULL,
+                bet_id BIGINT NOT NULL UNIQUE,
+                odds_config_id BIGINT NULL,
+                outcome ENUM('WIN', 'LOSS') NOT NULL,
+                payout_amount DECIMAL(18, 2) NOT NULL DEFAULT 0.00,
+                loss_amount DECIMAL(18, 2) NOT NULL DEFAULT 0.00,
+                net_change DECIMAL(18, 2) NOT NULL,
+                stake_before DECIMAL(18, 2) NOT NULL,
+                stake_after DECIMAL(18, 2) NOT NULL,
+                consecutive_win_streak INT NOT NULL DEFAULT 0,
+                consecutive_loss_streak INT NOT NULL DEFAULT 0,
+                game_duration_ms INT NOT NULL DEFAULT 0,
+                resolved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_game_records_session
+                    FOREIGN KEY (session_id)
+                    REFERENCES SESSIONS(session_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT fk_game_records_bet
+                    FOREIGN KEY (bet_id)
+                    REFERENCES BETS(bet_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT fk_game_records_odds_config
+                    FOREIGN KEY (odds_config_id)
+                    REFERENCES ODDS_CONFIGURATIONS(odds_config_id)
+                    ON DELETE SET NULL,
+                CONSTRAINT chk_game_records_stake_non_negative CHECK (stake_after >= 0),
+                INDEX idx_game_records_session_resolved (session_id, resolved_at)
+            )
+            """
+        )
+
+        pause_records = (
+            "PAUSE_RECORDS",
+            """
+            CREATE TABLE IF NOT EXISTS PAUSE_RECORDS (
+                pause_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                session_id BIGINT NOT NULL,
+                pause_reason VARCHAR(255) NOT NULL,
+                paused_at DATETIME NOT NULL,
+                resumed_at DATETIME NULL,
+                pause_seconds INT NULL,
+                CONSTRAINT fk_pause_records_session
+                    FOREIGN KEY (session_id)
+                    REFERENCES SESSIONS(session_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT chk_pause_records_pause_seconds CHECK (
+                    pause_seconds IS NULL OR pause_seconds >= 0
+                ),
+                INDEX idx_pause_records_session_paused (session_id, paused_at),
+                INDEX idx_pause_records_session_resumed (session_id, resumed_at)
+            )
+            """
+        )
+
+        stake_transactions = (
+            "STAKE_TRANSACTIONS",
+            """
+            CREATE TABLE IF NOT EXISTS STAKE_TRANSACTIONS (
+                transaction_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                session_id BIGINT NULL,
+                gambler_id BIGINT NOT NULL,
+                bet_id BIGINT NULL,
+                game_id BIGINT NULL,
+                transaction_type ENUM(
+                    'INITIAL_STAKE',
+                    'BET_PLACED',
+                    'BET_WIN',
+                    'BET_LOSS',
+                    'DEPOSIT',
+                    'WITHDRAWAL',
+                    'ADJUSTMENT',
+                    'RESET'
+                ) NOT NULL,
+                amount DECIMAL(18, 2) NOT NULL,
+                balance_before DECIMAL(18, 2) NOT NULL,
+                balance_after DECIMAL(18, 2) NOT NULL,
+                transaction_ref VARCHAR(100) NOT NULL UNIQUE,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_stake_transactions_gambler
+                    FOREIGN KEY (gambler_id)
+                    REFERENCES GAMBLERS(gambler_id)
+                    ON DELETE RESTRICT,
+                CONSTRAINT fk_stake_transactions_session
+                    FOREIGN KEY (session_id)
+                    REFERENCES SESSIONS(session_id)
+                    ON DELETE SET NULL,
+                CONSTRAINT fk_stake_transactions_bet
+                    FOREIGN KEY (bet_id)
+                    REFERENCES BETS(bet_id)
+                    ON DELETE SET NULL,
+                CONSTRAINT fk_stake_transactions_game
+                    FOREIGN KEY (game_id)
+                    REFERENCES GAME_RECORDS(game_id)
+                    ON DELETE SET NULL,
+                CONSTRAINT chk_stake_transactions_non_negative_balances
+                    CHECK (balance_before >= 0 AND balance_after >= 0),
+                INDEX idx_stake_transactions_gambler_created (gambler_id, created_at),
+                INDEX idx_stake_transactions_session_created (session_id, created_at),
+                INDEX idx_stake_transactions_bet_created (bet_id, created_at),
+                INDEX idx_stake_transactions_game_created (game_id, created_at),
+                INDEX idx_stake_transactions_type_created (transaction_type, created_at)
+            )
+            """
+        )
+
+        running_totals_snapshots = (
+            "RUNNING_TOTALS_SNAPSHOTS",
+            """
+            CREATE TABLE IF NOT EXISTS RUNNING_TOTALS_SNAPSHOTS (
+                snapshot_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                session_id BIGINT NOT NULL,
+                game_id BIGINT NULL,
+                total_games INT NOT NULL DEFAULT 0,
+                total_wins INT NOT NULL DEFAULT 0,
+                total_losses INT NOT NULL DEFAULT 0,
+                total_pushes INT NOT NULL DEFAULT 0,
+                total_winnings DECIMAL(18, 2) NOT NULL DEFAULT 0.00,
+                total_losses_amount DECIMAL(18, 2) NOT NULL DEFAULT 0.00,
+                net_profit DECIMAL(18, 2) NOT NULL DEFAULT 0.00,
+                win_rate DECIMAL(10, 4) NOT NULL DEFAULT 0.0000,
+                profit_factor DECIMAL(18, 4) NOT NULL DEFAULT 0.0000,
+                roi DECIMAL(18, 4) NOT NULL DEFAULT 0.0000,
+                longest_win_streak INT NOT NULL DEFAULT 0,
+                longest_loss_streak INT NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_running_totals_session
+                    FOREIGN KEY (session_id)
+                    REFERENCES SESSIONS(session_id)
+                    ON DELETE CASCADE,
+                CONSTRAINT fk_running_totals_game
+                    FOREIGN KEY (game_id)
+                    REFERENCES GAME_RECORDS(game_id)
+                    ON DELETE SET NULL,
+                INDEX idx_running_totals_session_created (session_id, created_at),
+                INDEX idx_running_totals_session_game (session_id, game_id)
+            )
+            """
+        )
+
+        validation_events = (
+            "VALIDATION_EVENTS",
+            """
+            CREATE TABLE IF NOT EXISTS VALIDATION_EVENTS (
+                validation_event_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                operation_name VARCHAR(100) NOT NULL,
+                service_name VARCHAR(120) NOT NULL,
+                method_name VARCHAR(120) NOT NULL,
+                severity ENUM('INFO', 'WARNING', 'ERROR') NOT NULL,
+                error_type VARCHAR(50) NULL,
+                field_name VARCHAR(100) NULL,
+                attempted_value VARCHAR(255) NULL,
+                message VARCHAR(512) NOT NULL,
+                user_message VARCHAR(512) NULL,
+                is_recoverable BOOLEAN NOT NULL DEFAULT TRUE,
+                context_json LONGTEXT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_validation_events_created (created_at),
+                INDEX idx_validation_events_operation (operation_name),
+                INDEX idx_validation_events_severity (severity)
+            )
+            """
+        )
+
+        # Return in FK-dependency order
+        return [
+            gamblers,               # 1  - no deps
+            betting_preferences,    # 2  - FK → GAMBLERS
+            sessions,               # 3  - FK → GAMBLERS
+            session_parameters,     # 4  - FK → SESSIONS
+            betting_strategies,     # 5  - no deps
+            odds_configurations,    # 6  - no deps
+            bets,                   # 7  - FK → SESSIONS, GAMBLERS, BETTING_STRATEGIES
+            game_records,           # 8  - FK → SESSIONS, BETS, ODDS_CONFIGURATIONS
+            pause_records,          # 9  - FK → SESSIONS
+            stake_transactions,     # 10 - FK → GAMBLERS, SESSIONS, BETS, GAME_RECORDS
+            running_totals_snapshots,  # 11 - FK → SESSIONS, GAME_RECORDS
+            validation_events,      # 12 - no deps
+        ]
