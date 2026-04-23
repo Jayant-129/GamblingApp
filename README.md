@@ -13,47 +13,46 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 | `feature/UC3-GamblingApp` | UC3 — Betting Mechanism | ✅ Merged |
 | `feature/UC4-GamblingApp` | UC4 — Game Session Management | ✅ Merged |
 | `feature/UC5-GamblingApp` | UC5 — Win/Loss Calculation | ✅ Merged |
-| `feature/UC6-GamblingApp` | UC6 — Input Validation & Error Handling | ⬜ Pending |
+| `feature/UC6-GamblingApp` | UC6 — Input Validation & Error Handling | ✅ Merged |
 | `feature/UC7-GamblingApp` | UC7 — User Interaction | ⬜ Pending |
 
 ---
 
-## UC6 — Input Validation & Error Handling
+## UC7 — User Interaction
 
 ### Files Added
 ```
-models/
-└── validation.py             # ValidationException hierarchy, ValidationErrorType,
-                              # ValidationResult, ValidationConfig
+ui/
+├── display.py                # GameStatusDisplay (rich console output)
+├── menu.py                   # InteractiveMenu (CLI loop)
+└── session_summary.py        # SessionSummary (end-of-session reports)
 
-services/
-└── input_validator.py        # InputValidator, SafeInputHandler
+main.py                       # Application Entry Point
 ```
 
 ### Use Case Operations
-- **Validate Initial Stake** — bounds checking, positivity checks
-- **Ensure Bet ≤ Current Stake** — bet range validation against max allowed stake
-- **Verify Upper > Lower Limit** — limit validation ordering
-- **Handle Invalid Numeric Inputs** — NaN/Infinity catching and type coercion
-- **Prevent Negative Stakes** — negative value blocking
-- **Validate Probability** — constraint checking (0.0 - 1.0)
+- **Display Current Status** — shows stake, targets, and live session stats
+- **Prompt for Bet** — interactive prompts using `SafeInputHandler`
+- **Show Game Outcome** — colored WIN/LOSS notifications
+- **Present Session Summary** — prints comprehensive end-of-session report
+- **Interactive Menu** — main loop to orchestrate all services
 
 ### Key Classes
 | Class | Location |
 |-------|----------|
-| `ValidationException` | `models/validation.py` |
-| `ValidationResult` | `models/validation.py` |
-| `ValidationConfig`| `models/validation.py` |
-| `ValidationErrorType` | `models/validation.py` |
-| `InputValidator` | `services/input_validator.py` |
-| `SafeInputHandler` | `services/input_validator.py` |
+| `GameStatusDisplay` | `ui/display.py` |
+| `SessionSummary` | `ui/session_summary.py` |
+| `InteractiveMenu` | `ui/menu.py` |
 
 ---
+
+## UC6 — Input Validation & Error Handling ✅
+
+Files: `models/validation.py` · `services/input_validator.py`
 
 ## UC5 — Win/Loss Calculation ✅
 
 Files: `models/win_loss.py` · `services/win_loss_calculator.py`  
-Operations: determine outcomes · calculate winnings/loss · running totals · win-loss ratio · streaks
 
 ## UC4 — Game Session Management ✅
 
