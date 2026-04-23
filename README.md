@@ -18,53 +18,48 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 
 ---
 
-## UC4 — Game Session Management
+## UC5 — Win/Loss Calculation
 
 ### Files Added
 ```
 models/
-└── session.py               # SessionStatus, SessionEndReason enums,
-                             # GamingSession, SessionParameters, GameRecord,
-                             # PauseRecord
+└── win_loss.py               # OddsConfig, GameResult, WinLossStatistics,
+                              # RunningTotals
 
 services/
-└── game_session_service.py  # start_new_session, continue_session,
-                             # pause_session, resume_session, end_session
+└── win_loss_calculator.py    # determine_outcome_random, determine_outcome_weighted,
+                              # calculate_winnings, calculate_loss,
+                              # get_running_totals, get_win_loss_statistics,
+                              # get_streaks, save_running_totals_snapshot
 ```
 
 ### Use Case Operations
-- **Start New Session** — validates stake within limits, prevents duplicate active sessions, persists to `SESSIONS` + `SESSION_PARAMETERS`
-- **Continue Session** — plays N games in loop, checks boundaries after each game, auto-ends on WIN/LOSS limit
-- **Pause / Resume** — full pause cycle with duration tracking; records to `PAUSE_RECORDS`
-- **End on Upper Limit** — auto-detects win threshold → sets `ENDED_WIN` + `UPPER_LIMIT_REACHED`
-- **End on Lower Limit** — auto-detects loss threshold → sets `ENDED_LOSS` + `LOWER_LIMIT_REACHED`
-- **Track Duration** — total, active, and paused duration tracked separately
-
-### Session Lifecycle
-```
-INITIALIZED → ACTIVE → PAUSED ↔ ACTIVE → ENDED_WIN
-                                        → ENDED_LOSS
-                                        → ENDED_MANUAL
-                                        → ENDED_TIMEOUT
-```
+- **Determine Outcomes** — random/weighted probability outcomes (with house edge)
+- **Calculate Winnings** — dynamic payout calculation via `OddsConfig` (Fixed, Decimal, American, Probability)
+- **Calculate Losses** — pure loss amount calculations
+- **Running Totals** — track session balance history and net profit
+- **Compute Win/Loss Ratio** — statistical reporting via `WinLossStatistics`
+- **Track Streaks** — current and longest consecutive win/loss streaks
 
 ### Key Classes
 | Class | Location |
 |-------|----------|
-| `GamingSession` | `models/session.py` |
-| `SessionStatus` (enum) | `models/session.py` |
-| `SessionEndReason` (enum) | `models/session.py` |
-| `SessionParameters` | `models/session.py` |
-| `GameRecord` | `models/session.py` |
-| `PauseRecord` | `models/session.py` |
-| `GameSessionService` | `services/game_session_service.py` |
+| `OddsConfig` | `models/win_loss.py` |
+| `GameResult` | `models/win_loss.py` |
+| `WinLossStatistics`| `models/win_loss.py` |
+| `RunningTotals` | `models/win_loss.py` |
+| `WinLossCalculator` | `services/win_loss_calculator.py` |
 
 ---
+
+## UC4 — Game Session Management ✅
+
+Files: `models/session.py` · `services/game_session_service.py`  
+Operations: start · continue · pause/resume · end
 
 ## UC3 — Betting Mechanism ✅
 
 Files: `models/bet.py` · `services/betting_service.py` · `strategies/` (7 files)  
-Strategies: Fixed · Percentage · Martingale · ReverseMartingale · Fibonacci · D'Alembert
 
 ## UC2 — Stake Management Operations ✅
 
