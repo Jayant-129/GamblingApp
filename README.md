@@ -14,7 +14,7 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 | `feature/UC4-GamblingApp` | UC4 — Game Session Management | ✅ Merged |
 | `feature/UC5-GamblingApp` | UC5 — Win/Loss Calculation | ✅ Merged |
 | `feature/UC6-GamblingApp` | UC6 — Input Validation & Error Handling | ✅ Merged |
-| `feature/UC7-GamblingApp` | UC7 — User Interaction | ⬜ Pending |
+| `feature/UC7-GamblingApp` | UC7 — User Interaction | ✅ Merged |
 
 ---
 
