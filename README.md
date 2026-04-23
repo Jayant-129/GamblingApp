@@ -12,50 +12,52 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 | `feature/UC2-GamblingApp` | UC2 — Stake Management Operations | ✅ Merged |
 | `feature/UC3-GamblingApp` | UC3 — Betting Mechanism | ✅ Merged |
 | `feature/UC4-GamblingApp` | UC4 — Game Session Management | ✅ Merged |
-| `feature/UC5-GamblingApp` | UC5 — Win/Loss Calculation | ⬜ Pending |
+| `feature/UC5-GamblingApp` | UC5 — Win/Loss Calculation | ✅ Merged |
 | `feature/UC6-GamblingApp` | UC6 — Input Validation & Error Handling | ⬜ Pending |
 | `feature/UC7-GamblingApp` | UC7 — User Interaction | ⬜ Pending |
 
 ---
 
-## UC5 — Win/Loss Calculation
+## UC6 — Input Validation & Error Handling
 
 ### Files Added
 ```
 models/
-└── win_loss.py               # OddsConfig, GameResult, WinLossStatistics,
-                              # RunningTotals
+└── validation.py             # ValidationException hierarchy, ValidationErrorType,
+                              # ValidationResult, ValidationConfig
 
 services/
-└── win_loss_calculator.py    # determine_outcome_random, determine_outcome_weighted,
-                              # calculate_winnings, calculate_loss,
-                              # get_running_totals, get_win_loss_statistics,
-                              # get_streaks, save_running_totals_snapshot
+└── input_validator.py        # InputValidator, SafeInputHandler
 ```
 
 ### Use Case Operations
-- **Determine Outcomes** — random/weighted probability outcomes (with house edge)
-- **Calculate Winnings** — dynamic payout calculation via `OddsConfig` (Fixed, Decimal, American, Probability)
-- **Calculate Losses** — pure loss amount calculations
-- **Running Totals** — track session balance history and net profit
-- **Compute Win/Loss Ratio** — statistical reporting via `WinLossStatistics`
-- **Track Streaks** — current and longest consecutive win/loss streaks
+- **Validate Initial Stake** — bounds checking, positivity checks
+- **Ensure Bet ≤ Current Stake** — bet range validation against max allowed stake
+- **Verify Upper > Lower Limit** — limit validation ordering
+- **Handle Invalid Numeric Inputs** — NaN/Infinity catching and type coercion
+- **Prevent Negative Stakes** — negative value blocking
+- **Validate Probability** — constraint checking (0.0 - 1.0)
 
 ### Key Classes
 | Class | Location |
 |-------|----------|
-| `OddsConfig` | `models/win_loss.py` |
-| `GameResult` | `models/win_loss.py` |
-| `WinLossStatistics`| `models/win_loss.py` |
-| `RunningTotals` | `models/win_loss.py` |
-| `WinLossCalculator` | `services/win_loss_calculator.py` |
+| `ValidationException` | `models/validation.py` |
+| `ValidationResult` | `models/validation.py` |
+| `ValidationConfig`| `models/validation.py` |
+| `ValidationErrorType` | `models/validation.py` |
+| `InputValidator` | `services/input_validator.py` |
+| `SafeInputHandler` | `services/input_validator.py` |
 
 ---
+
+## UC5 — Win/Loss Calculation ✅
+
+Files: `models/win_loss.py` · `services/win_loss_calculator.py`  
+Operations: determine outcomes · calculate winnings/loss · running totals · win-loss ratio · streaks
 
 ## UC4 — Game Session Management ✅
 
 Files: `models/session.py` · `services/game_session_service.py`  
-Operations: start · continue · pause/resume · end
 
 ## UC3 — Betting Mechanism ✅
 
