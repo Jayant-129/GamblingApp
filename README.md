@@ -11,71 +11,68 @@ A modular Python gambling simulation app using **`mysql-connector-python`** (no 
 | `feature/UC1-GamblingApp` | UC1 — Gambler Profile Management | ✅ Merged |
 | `feature/UC2-GamblingApp` | UC2 — Stake Management Operations | ✅ Merged |
 | `feature/UC3-GamblingApp` | UC3 — Betting Mechanism | ✅ Merged |
-| `feature/UC4-GamblingApp` | UC4 — Game Session Management | ⬜ Pending |
+| `feature/UC4-GamblingApp` | UC4 — Game Session Management | ✅ Merged |
 | `feature/UC5-GamblingApp` | UC5 — Win/Loss Calculation | ⬜ Pending |
 | `feature/UC6-GamblingApp` | UC6 — Input Validation & Error Handling | ⬜ Pending |
 | `feature/UC7-GamblingApp` | UC7 — User Interaction | ⬜ Pending |
 
 ---
 
-## UC3 — Betting Mechanism
+## UC4 — Game Session Management
 
 ### Files Added
 ```
 models/
-└── bet.py                    # Bet entity, BettingSession
+└── session.py               # SessionStatus, SessionEndReason enums,
+                             # GamingSession, SessionParameters, GameRecord,
+                             # PauseRecord
 
 services/
-└── betting_service.py        # place_bet, determine_outcome, settle_bet,
-                              # place_bet_with_strategy, place_consecutive_bets
-
-strategies/
-├── base_strategy.py          # Abstract base class (BaseStrategy)
-├── fixed_amount_strategy.py  # Always bet same fixed amount
-├── percentage_strategy.py    # Bet 5% of current stake
-├── martingale_strategy.py    # Double on loss, reset on win
-├── reverse_martingale_strategy.py  # Double on win, reset on loss
-├── fibonacci_strategy.py     # Fibonacci sequence on losses
-└── dalembert_strategy.py     # +1 unit on loss, -1 unit on win
+└── game_session_service.py  # start_new_session, continue_session,
+                             # pause_session, resume_session, end_session
 ```
 
 ### Use Case Operations
-- **Place Single Bet** — `place_bet()` with validation against current stake
-- **Determine Outcome** — `determine_bet_outcome()` probability-based random simulation
-- **Apply to Stake** — `settle_bet()` auto-updates stake and BETS table
-- **Strategy Betting** — `place_bet_with_strategy()` computes amount via chosen strategy
-- **Consecutive Bets** — `place_consecutive_bets()` session-based multi-game loop
+- **Start New Session** — validates stake within limits, prevents duplicate active sessions, persists to `SESSIONS` + `SESSION_PARAMETERS`
+- **Continue Session** — plays N games in loop, checks boundaries after each game, auto-ends on WIN/LOSS limit
+- **Pause / Resume** — full pause cycle with duration tracking; records to `PAUSE_RECORDS`
+- **End on Upper Limit** — auto-detects win threshold → sets `ENDED_WIN` + `UPPER_LIMIT_REACHED`
+- **End on Lower Limit** — auto-detects loss threshold → sets `ENDED_LOSS` + `LOWER_LIMIT_REACHED`
+- **Track Duration** — total, active, and paused duration tracked separately
 
-### Betting Strategies
-| Strategy | Behaviour |
-|----------|-----------|
-| `FIXED` | Always bets the same fixed amount |
-| `PERCENTAGE` | Bets 5% of current stake each game |
-| `MARTINGALE` | Doubles bet after each loss, resets after win |
-| `REVERSE_MARTINGALE` | Doubles bet after each win, resets after loss |
-| `FIBONACCI` | Steps through Fibonacci sequence on losses |
-| `DALEMBERT` | +1 unit on loss, −1 unit on win |
+### Session Lifecycle
+```
+INITIALIZED → ACTIVE → PAUSED ↔ ACTIVE → ENDED_WIN
+                                        → ENDED_LOSS
+                                        → ENDED_MANUAL
+                                        → ENDED_TIMEOUT
+```
 
 ### Key Classes
 | Class | Location |
 |-------|----------|
-| `Bet` | `models/bet.py` |
-| `BettingSession` | `models/bet.py` |
-| `BettingService` | `services/betting_service.py` |
-| `BaseStrategy` | `strategies/base_strategy.py` |
-| 6 strategy classes | `strategies/*.py` |
+| `GamingSession` | `models/session.py` |
+| `SessionStatus` (enum) | `models/session.py` |
+| `SessionEndReason` (enum) | `models/session.py` |
+| `SessionParameters` | `models/session.py` |
+| `GameRecord` | `models/session.py` |
+| `PauseRecord` | `models/session.py` |
+| `GameSessionService` | `services/game_session_service.py` |
 
 ---
 
+## UC3 — Betting Mechanism ✅
+
+Files: `models/bet.py` · `services/betting_service.py` · `strategies/` (7 files)  
+Strategies: Fixed · Percentage · Martingale · ReverseMartingale · Fibonacci · D'Alembert
+
 ## UC2 — Stake Management Operations ✅
 
-Files: `models/stake.py` · `services/stake_management_service.py`  
-Operations: initialize · track · calculate · monitor · validate · report
+Files: `models/stake.py` · `services/stake_management_service.py`
 
 ## UC1 — Gambler Profile Management ✅
 
-Files: `config/` · `database/` · `models/gambler_profile.py` · `services/gambler_profile_service.py`  
-Operations: create · update · retrieve · validate · reset
+Files: `config/` · `database/` · `models/gambler_profile.py` · `services/gambler_profile_service.py`
 
 ---
 
