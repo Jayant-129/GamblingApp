@@ -31,7 +31,7 @@ class Bet:
 
     def settle(self, won: bool):
         if won:
-            self.stake_after = self.stake_before + self.potential_win
+            self.stake_after = self.stake_before - self.bet_amount + self.potential_win
         else:
             self.stake_after = self.stake_before - self.bet_amount
         self.is_settled = True

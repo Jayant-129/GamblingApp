@@ -42,6 +42,16 @@ class GamblerProfileService:
         ids = execute_transaction(queries)
         gambler_id = ids[0]
 
+        import uuid
+        execute_query(
+            """
+            INSERT INTO STAKE_TRANSACTIONS
+                (gambler_id, transaction_type, amount, balance_before, balance_after, transaction_ref)
+            VALUES (%s, 'INITIAL_STAKE', %s, 0.0, %s, %s)
+            """,
+            (gambler_id, initial_stake, initial_stake, f"TXN-{uuid.uuid4().hex[:12].upper()}")
+        )
+
         execute_query(
             """
             INSERT INTO BETTING_PREFERENCES (gambler_id, min_bet, max_bet, preferred_game_type)

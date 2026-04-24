@@ -12,13 +12,11 @@ import os
 # Add project root to path so all modules resolve correctly
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from colorama import init as colorama_init
 from database.schema_initializer import SchemaInitializer
 from ui.menu import InteractiveMenu
 
 
 def main():
-    colorama_init(autoreset=True)
 
     # ── Step 1: Initialize database schema ──────────────────────────────
     try:

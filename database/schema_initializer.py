@@ -8,7 +8,6 @@ Uses mysql-connector-python — NO ORM.
 import mysql.connector
 from mysql.connector import Error
 from config.db_config import get_db_config, get_db_name
-from colorama import Fore, Style
 
 
 class SchemaInitializer:
@@ -31,16 +30,15 @@ class SchemaInitializer:
         2. Creates all 13 tables in FK-dependency order.
         3. Seeds reference data.
         """
-        print(f"\n{Fore.CYAN}{'═' * 60}{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}  ♠  DATABASE SCHEMA INITIALIZATION  ♠{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}{'═' * 60}{Style.RESET_ALL}\n")
+        print(f"\n{'═' * 60}")
+        print(f" DATABASE SCHEMA INITIALIZATION ")
 
         self._create_database()
         self._create_all_tables()
         self._seed_reference_data()
 
-        print(f"\n{Fore.GREEN}  ✔ Schema initialization complete!{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}{'═' * 60}{Style.RESET_ALL}\n")
+        print(f"\n  ✔ Schema initialization complete!")
+        print(f"{'═' * 60}\n")
 
     # ──────────────────────── database creation ──────────────────────────
 
@@ -57,9 +55,9 @@ class SchemaInitializer:
                 f"DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
             )
             conn.commit()
-            print(f"  {Fore.GREEN}✔{Style.RESET_ALL} Database '{self._db_name}' — ready")
+            print(f"  ✔ Database '{self._db_name}' — ready")
         except Error as e:
-            print(f"  {Fore.RED}✘{Style.RESET_ALL} Failed to create database: {e}")
+            print(f"  ✘ Failed to create database: {e}")
             raise
         finally:
             if cursor:
@@ -81,13 +79,13 @@ class SchemaInitializer:
                 try:
                     cursor.execute(ddl)
                     conn.commit()
-                    print(f"  {Fore.GREEN}✔{Style.RESET_ALL} Table '{table_name}' — ready")
+                    print(f"  ✔ Table '{table_name}' — ready")
                 except Error as e:
-                    print(f"  {Fore.RED}✘{Style.RESET_ALL} Table '{table_name}' — FAILED: {e}")
+                    print(f"  ✘ Table '{table_name}' — FAILED: {e}")
                     raise
 
         except Error as e:
-            print(f"  {Fore.RED}✘{Style.RESET_ALL} Table creation error: {e}")
+            print(f"  ✘ Table creation error: {e}")
             raise
         finally:
             if cursor:
@@ -141,10 +139,10 @@ class SchemaInitializer:
                 )
 
             conn.commit()
-            print(f"  {Fore.GREEN}✔{Style.RESET_ALL} Reference data — seeded")
+            print(f"  ✔ Reference data — seeded")
 
         except Error as e:
-            print(f"  {Fore.YELLOW}⚠{Style.RESET_ALL} Seeding reference data: {e}")
+            print(f"  ⚠ Seeding reference data: {e}")
         finally:
             if cursor:
                 cursor.close()

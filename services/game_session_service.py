@@ -186,7 +186,7 @@ class GameSessionService:
         payout = bet.potential_win if won else 0.0
         loss = bet.bet_amount if not won else 0.0
         net = payout - bet.bet_amount if won else -bet.bet_amount
-        execute_query(
+        game_id = execute_query(
             """
             INSERT INTO GAME_RECORDS
                 (session_id, bet_id, outcome, payout_amount, loss_amount,
@@ -195,6 +195,18 @@ class GameSessionService:
             """,
             (session_id, bet.bet_id, outcome, payout, loss, net,
              bet.stake_before, bet.stake_after)
+        )
+        import uuid
+        txn_type = 'BET_WIN' if won else 'BET_LOSS'
+        execute_query(
+            """
+            INSERT INTO STAKE_TRANSACTIONS
+                (session_id, gambler_id, bet_id, game_id, transaction_type,
+                 amount, balance_before, balance_after, transaction_ref)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (session_id, bet.gambler_id, bet.bet_id, game_id, txn_type,
+             abs(net), bet.stake_before, bet.stake_after, f"TXN-{uuid.uuid4().hex[:12].upper()}")
         )
 
     def get_session(self, session_id: int) -> GamingSession:

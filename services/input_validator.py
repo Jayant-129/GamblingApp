@@ -199,6 +199,33 @@ class SafeInputHandler:
             print(f"  ⚠ Invalid: {raw}. Please enter a positive number.")
         raise ValueError(f"Failed to get valid {field} after {max_retries} attempts.")
 
+    def get_optional_float(self, prompt: str, default: float, field: str = "value",
+                           max_retries: int = 3) -> float:
+        for attempt in range(max_retries):
+            raw = input(prompt).strip()
+            if not raw:
+                return default
+            val, result = self.validator.parse_and_validate_numeric(raw, field)
+            if result.is_valid and val > 0:
+                return val
+            print(f"  ⚠ Invalid: {raw}. Please enter a positive number or leave blank for default ({default}).")
+        raise ValueError(f"Failed to get valid {field} after {max_retries} attempts.")
+
+    def get_optional_int(self, prompt: str, default: int, field: str = "value",
+                         max_retries: int = 3) -> int:
+        for attempt in range(max_retries):
+            raw = input(prompt).strip()
+            if not raw:
+                return default
+            try:
+                val = int(raw)
+                if val > 0:
+                    return val
+            except ValueError:
+                pass
+            print(f"  ⚠ Invalid: {raw}. Please enter a positive integer or leave blank for default ({default}).")
+        raise ValueError(f"Failed to get valid {field} after {max_retries} attempts.")
+
     def get_float_in_range(self, prompt: str, min_val: float, max_val: float,
                            field: str = "value", max_retries: int = 3) -> float:
         for attempt in range(max_retries):

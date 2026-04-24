@@ -3,7 +3,6 @@ UC7: User Interaction — Interactive Menu
 Full interactive menu system for the Gambling App.
 """
 
-from colorama import Fore, Style, init as colorama_init
 from config.settings import APP_NAME, APP_VERSION, SEPARATOR_LINE
 from services.gambler_profile_service import GamblerProfileService
 from services.stake_management_service import StakeManagementService
@@ -13,10 +12,10 @@ from services.win_loss_calculator import WinLossCalculator
 from services.input_validator import InputValidator, SafeInputHandler
 from models.session import SessionParameters
 from models.validation import ValidationConfig
+from models.win_loss import OddsConfig
+from database.connection import execute_query
 from ui.display import GameStatusDisplay
 from ui.session_summary import SessionSummary
-
-colorama_init(autoreset=True)
 
 
 class InteractiveMenu:
@@ -38,6 +37,7 @@ class InteractiveMenu:
 
         self._gambler = None       # active GamblerProfile
         self._session = None       # active GamingSession
+        self._active_odds = None   # active OddsConfig for the session
 
     # ────────────────────────── Main Loop ────────────────────────────────
     def run(self):
@@ -59,6 +59,8 @@ class InteractiveMenu:
                     self._end_session()
                 elif choice == 7:
                     self._display_stake_report()
+                elif choice == 8:
+                    self._update_profile()
                 elif choice == 0:
                     self._exit()
                     break
@@ -70,26 +72,27 @@ class InteractiveMenu:
 
     # ─────────────────────── Menu Display ────────────────────────────────
     def _print_welcome(self):
-        print(f"\n{Fore.MAGENTA}{'♠' * 60}{Style.RESET_ALL}")
-        print(f"{Fore.YELLOW}  {APP_NAME}  v{APP_VERSION}{Style.RESET_ALL}")
-        print(f"{Fore.MAGENTA}{'♠' * 60}{Style.RESET_ALL}\n")
+        print(f"\n{'♠' * 60}")
+        print(f"  {APP_NAME}  v{APP_VERSION}")
+        print(f"{'♠' * 60}\n")
 
     def _main_menu(self) -> int:
-        print(f"\n{Fore.CYAN}{SEPARATOR_LINE}{Style.RESET_ALL}")
+        print(f"\n{SEPARATOR_LINE}")
         if self._gambler:
-            print(f"  Player: {Fore.YELLOW}{self._gambler.username}{Style.RESET_ALL}  "
-                  f"| Stake: {Fore.GREEN}${self._gambler.current_stake:,.2f}{Style.RESET_ALL}")
-            print(f"{Fore.CYAN}{'─' * 60}{Style.RESET_ALL}")
-        print(f"  {Fore.WHITE}1{Style.RESET_ALL}. Start New Session")
-        print(f"  {Fore.WHITE}2{Style.RESET_ALL}. View Status")
-        print(f"  {Fore.WHITE}3{Style.RESET_ALL}. Place Bet")
-        print(f"  {Fore.WHITE}4{Style.RESET_ALL}. Auto-Play (multiple games)")
-        print(f"  {Fore.WHITE}5{Style.RESET_ALL}. Pause Session")
-        print(f"  {Fore.WHITE}6{Style.RESET_ALL}. End Session")
-        print(f"  {Fore.WHITE}7{Style.RESET_ALL}. Stake History Report")
-        print(f"  {Fore.RED}0{Style.RESET_ALL}. Exit")
-        print(f"{Fore.CYAN}{SEPARATOR_LINE}{Style.RESET_ALL}")
-        return self._handler.get_int_choice("  Choose: ", list(range(8)) + [0])
+            print(f"  Player: {self._gambler.username}  "
+                  f"| Stake: ${self._gambler.current_stake:,.2f}")
+            print(f"{'─' * 60}")
+        print(f"  1. Start New Session")
+        print(f"  2. View Status")
+        print(f"  3. Place Bet")
+        print(f"  4. Auto-Play (multiple games)")
+        print(f"  5. Pause Session")
+        print(f"  6. End Session")
+        print(f"  7. Stake History Report")
+        print(f"  8. Update Player Profile")
+        print(f"  0. Exit")
+        print(f"{SEPARATOR_LINE}")
+        return self._handler.get_int_choice("  Choose: ", list(range(9)) + [0])
 
     # ─────────────────────── Actions ─────────────────────────────────────
 
@@ -104,25 +107,48 @@ class InteractiveMenu:
         self._gambler = self._gambler_svc.get_gambler_by_id(self._gambler.gambler_id)
 
         print(f"\n  Configure session limits for stake: "
-              f"{Fore.GREEN}${self._gambler.current_stake:,.2f}{Style.RESET_ALL}")
+              f"${self._gambler.current_stake:,.2f}")
 
-        lower = self._handler.get_positive_float(
-            f"  Lower limit (loss stop, default={self._gambler.loss_threshold:.2f}): ",
-            "lower_limit"
+        lower = self._handler.get_optional_float(
+            f"  Lower limit (loss stop) [default={self._gambler.loss_threshold:.2f}]: ",
+            self._gambler.loss_threshold, "lower_limit"
         )
-        upper = self._handler.get_positive_float(
-            f"  Upper limit (win stop, default={self._gambler.win_threshold:.2f}): ",
-            "upper_limit"
+        upper = self._handler.get_optional_float(
+            f"  Upper limit (win stop) [default={self._gambler.win_threshold:.2f}]: ",
+            self._gambler.win_threshold, "upper_limit"
         )
+        min_bet = self._handler.get_optional_float("  Min bet [default=10.0]: ", 10.0, "min_bet")
+        max_bet = self._handler.get_optional_float(f"  Max bet [default={min(500.0, self._gambler.current_stake):.2f}]: ", min(500.0, self._gambler.current_stake), "max_bet")
+        max_minutes = self._handler.get_optional_int("  Max session minutes [default=120]: ", 120, "max_minutes")
+        max_games = self._handler.get_optional_int("  Max games [default=100]: ", 100, "max_games")
+
         result = self._validator.validate_limits(lower, upper, self._gambler.current_stake)
         if not result:
             print(result.get_summary())
             return
 
+        # Choose odds config
+        odds_list = execute_query("SELECT * FROM ODDS_CONFIGURATIONS", fetch=True)
+        print("\n  Available Odds Configurations:")
+        for idx, oc in enumerate(odds_list, 1):
+            name = oc['odds_type']
+            is_def = " (DEFAULT)" if oc['is_default'] else ""
+            print(f"  {idx}. {name}{is_def}")
+        
+        choice_idx = self._handler.get_optional_int(f"  Choose odds configuration (1-{len(odds_list)}) [Leave blank for default]: ", 0)
+        
+        if 0 < choice_idx <= len(odds_list):
+            selected_odds = odds_list[choice_idx - 1]
+        else:
+            selected_odds = next((o for o in odds_list if o['is_default']), odds_list[0])
+            
+        self._active_odds = OddsConfig.from_db_row(selected_odds)
+        print(f"  Selected Odds: {self._active_odds.odds_type}")
+
         params = SessionParameters(
             lower_limit=lower, upper_limit=upper,
-            min_bet=10.0, max_bet=min(500.0, self._gambler.current_stake),
-            default_win_probability=0.5, max_session_minutes=120, max_games=100
+            min_bet=min_bet, max_bet=max_bet,
+            default_win_probability=0.5, max_session_minutes=max_minutes, max_games=max_games
         )
         self._session = self._session_svc.start_new_session(self._gambler.gambler_id, params)
         self._display.display_success(
@@ -131,8 +157,8 @@ class InteractiveMenu:
         )
 
     def _create_or_load_gambler(self):
-        print(f"\n  {Fore.CYAN}1{Style.RESET_ALL}. Create new player")
-        print(f"  {Fore.CYAN}2{Style.RESET_ALL}. Load existing player")
+        print(f"\n  1. Create new player")
+        print(f"  2. Load existing player")
         choice = self._handler.get_int_choice("  Choose: ", [1, 2])
         if choice == 1:
             username = input("  Username: ").strip()
@@ -174,7 +200,7 @@ class InteractiveMenu:
             self._display.display_warning("No active session. Start a session first.")
             return
         self._gambler = self._gambler_svc.get_gambler_by_id(self._gambler.gambler_id)
-        print(f"\n  Current stake: {Fore.GREEN}${self._gambler.current_stake:,.2f}{Style.RESET_ALL}")
+        print(f"\n  Current stake: ${self._gambler.current_stake:,.2f}")
 
         bet_amount = self._handler.get_positive_float("  Bet amount ($): ", "bet_amount")
         result = self._validator.validate_bet_amount(bet_amount, self._gambler.current_stake)
@@ -182,8 +208,19 @@ class InteractiveMenu:
             print(result.get_summary())
             return
 
+        odds_val = 2.0
+        if self._active_odds:
+            if self._active_odds.odds_type == 'FIXED':
+                odds_val = self._active_odds.fixed_multiplier
+            elif self._active_odds.odds_type == 'DECIMAL':
+                odds_val = self._active_odds.decimal_odds
+            elif self._active_odds.odds_type == 'PROBABILITY_BASED':
+                odds_val = self._active_odds.probability_payout_factor
+                
         bet = self._betting_svc.place_bet(
-            self._session.session_id, self._gambler.gambler_id, bet_amount
+            self._session.session_id, self._gambler.gambler_id, bet_amount,
+            odds_type=self._active_odds.odds_type if self._active_odds else 'FIXED',
+            odds_value=odds_val
         )
         won = self._betting_svc.determine_bet_outcome(0.5)
         bet = self._betting_svc.settle_bet(bet, won)
@@ -225,8 +262,8 @@ class InteractiveMenu:
         played = result['games_played']
         wins = sum(1 for r in result['results'] if r.get('won'))
         self._display.display_success(
-            f"Played {played} games — {Fore.GREEN}{wins} wins{Style.RESET_ALL}, "
-            f"{Fore.RED}{played - wins} losses{Style.RESET_ALL}"
+            f"Played {played} games — {wins} wins, "
+            f"{played - wins} losses"
         )
         self._session = result['session']
         self._gambler = self._gambler_svc.get_gambler_by_id(self._gambler.gambler_id)
@@ -267,7 +304,43 @@ class InteractiveMenu:
             return
         sid = self._session.session_id if self._session else None
         report = self._stake_svc.generate_report(self._gambler.gambler_id, sid)
-        print(f"\n{Fore.CYAN}{report.get_summary()}{Style.RESET_ALL}\n")
+        print(f"\n{report.get_summary()}\n")
+
+    def _update_profile(self):
+        if not self._gambler:
+            self._display.display_warning("No player loaded. Load a player first.")
+            return
+        print(f"\n{SEPARATOR_LINE}")
+        print(f"  Update Player Profile: {self._gambler.username}")
+        print(f"{SEPARATOR_LINE}")
+        
+        full_name = input(f"  New full name (current: {self._gambler.full_name}) [Leave blank to skip]: ").strip()
+        email = input(f"  New email (current: {self._gambler.email}) [Leave blank to skip]: ").strip()
+        
+        win_t_str = input(f"  New win threshold (current: {self._gambler.win_threshold}) [Leave blank to skip]: ").strip()
+        win_t = float(win_t_str) if win_t_str else None
+        
+        loss_t_str = input(f"  New loss threshold (current: {self._gambler.loss_threshold}) [Leave blank to skip]: ").strip()
+        loss_t = float(loss_t_str) if loss_t_str else None
+        
+        deposit_str = input("  Deposit additional funds ($) [Leave blank to skip]: ").strip()
+        deposit = float(deposit_str) if deposit_str else 0.0
+
+        if deposit > 0:
+            self._stake_svc.deposit(self._gambler.gambler_id, deposit, self._session.session_id if self._session else None)
+            self._display.display_success(f"Deposited ${deposit:,.2f}!")
+
+        if any([full_name, email, win_t is not None, loss_t is not None]):
+            self._gambler_svc.update_gambler(
+                self._gambler.gambler_id, 
+                full_name=full_name if full_name else None,
+                email=email if email else None,
+                win_threshold=win_t,
+                loss_threshold=loss_t
+            )
+            self._display.display_success("Profile updated successfully!")
+            
+        self._gambler = self._gambler_svc.get_gambler_by_id(self._gambler.gambler_id)
 
     def _check_boundaries(self, current_stake: float):
         if not self._session:
@@ -286,4 +359,4 @@ class InteractiveMenu:
     def _exit(self):
         if self._session and self._session.status.value == 'ACTIVE':
             self._end_session()
-        print(f"\n{Fore.MAGENTA}  Thanks for playing! Goodbye. ♠{Style.RESET_ALL}\n")
+        print(f"\n  Thanks for playing! Goodbye. ♠\n")
